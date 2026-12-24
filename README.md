@@ -467,6 +467,22 @@ is enabled.
 ],
 ```
 
+### Accounts only from the sync (Junovy)
+
+With `accounts_only_from_sync`, signing in never creates an account, in the browser or with a bearer token.
+Only the provisioning API (`junovy-cloud-provisioner`) does. Everyone who has an account can still sign in,
+including people whose user ID is a hash and people whose account was prepared by the sync. Anyone else gets a
+page that says they don't have an account yet.
+
+Don't use `disable_account_creation` or `auto_provision => false` for this: they look for the account under the
+raw `sub`, so they lock out everyone whose user ID is a hash.
+
+```php
+'junovy_user_oidc' => [
+    'accounts_only_from_sync' => true, // default: false
+],
+```
+
 ### 4 Provisioning scenarios
 
 -   Create users if they don't exist

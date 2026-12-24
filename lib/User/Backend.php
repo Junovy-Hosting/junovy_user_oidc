@@ -376,6 +376,10 @@ class Backend extends ABackend implements IPasswordConfirmationBackend, IGetDisp
 								return '';
 							}
 							if ($existingUser === null) {
+								if ($this->userMapper->isRefusedWithoutAccount($this->userManager, $provider->getId(), $tokenUserId)) {
+									$this->logger->info('Refused a bearer token: the user has no account and only the sync creates them');
+									return '';
+								}
 								// only create the user in our backend if the user does not exist in another backend
 								$backendUser = $this->userMapper->getOrCreate($provider->getId(), $tokenUserId, created: $created);
 								$userId = $backendUser->getUserId();

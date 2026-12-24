@@ -135,6 +135,20 @@ class BackendTest extends \Test\TestCase {
 	}
 
 	/**
+	 * Only the sync creates accounts: a token of someone without one is refused, and
+	 * the token can't be used to create the account either.
+	 */
+	public function testBearerAuthDoesNotCreateAnAccountWhenOnlyTheSyncDoes(): void {
+		$this->givenAValidBearerToken();
+		$this->userMapper->expects($this->once())->method('isRefusedWithoutAccount')
+			->with($this->userManager, self::PROVIDER_ID, self::TOKEN_USER_ID)->willReturn(true);
+		$this->userMapper->expects($this->never())->method('getOrCreate');
+		$this->provisioningService->expects($this->never())->method('provisionUser');
+
+		$this->assertSame('', $this->backend->getCurrentUserId());
+	}
+
+	/**
 	 * Auto-provisioning disabled and the user is known to this backend.
 	 */
 	public function testBearerAuthWithoutAutoProvisioningDoesNotLogTheUserIn(): void {

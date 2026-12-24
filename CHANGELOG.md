@@ -8,6 +8,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased (Junovy fork)
+
+### Added
+
+- `accounts_only_from_sync` in config.php (off by default): signing in no longer creates accounts, only the
+  provisioning API does. People without an account get a page that says so.
+
 ## 1.6.0 – 2026-09-03 (Junovy fork)
 
 ### Changed

@@ -13,6 +13,7 @@ use OCA\UserOIDC\Service\LocalIdService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -180,6 +181,55 @@ class UserMapperTest extends TestCase {
 		Assert::assertSame('the-sub', $user->getUserId());
 		Assert::assertSame(5, $user->getProviderId());
 		Assert::assertSame('the-sub', $user->getSub());
+	}
+
+	private function givenAccounts(array $byUserId, ?User $bySub = null): void {
+		$this->idService->method('getId')->willReturn('hashed-uid');
+		$this->userMapper->method('getByProviderAndSub')->willReturnCallback(
+			fn () => $bySub ?? throw new DoesNotExistException('No user')
+		);
+		$this->userMapper->method('getUser')->willReturnCallback(
+			fn (string $uid) => $byUserId[$uid] ?? throw new DoesNotExistException('No user')
+		);
+		$this->userMapper->method('update')->willReturnArgument(0);
+		$this->userMapper->expects(self::never())->method('insert');
+	}
+
+	private static function account(string $userId): User {
+		$user = new User();
+		$user->setUserId($userId);
+		$user->setDisplayName('');
+		return $user;
+	}
+
+	public function testNobodyIsRefusedByDefault(): void {
+		$this->config->method('getSystemValue')->willReturn([]);
+		$this->givenAccounts([]);
+		Assert::assertFalse($this->userMapper->isRefusedWithoutAccount($this->createMock(IUserManager::class), 5, 'the-sub'));
+	}
+
+	#[DataProvider('dataSyncOnly')]
+	public function testOnlyPeopleWithoutAnAccountAreRefused(array $userIds, bool $knownBySub, ?string $prepared, bool $refused): void {
+		$this->config->method('getSystemValue')->willReturn(['accounts_only_from_sync' => true]);
+		$accounts = [];
+		foreach ($userIds as $userId) {
+			$accounts[$userId] = self::account($userId);
+		}
+		$this->givenAccounts($accounts, $knownBySub ? self::account('older-uid') : null);
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('userExists')->willReturnCallback(fn (string $uid) => $uid === $prepared);
+		Assert::assertSame($refused, $this->userMapper->isRefusedWithoutAccount($userManager, 5, 'the-sub'));
+	}
+
+	public static function dataSyncOnly(): array {
+		return [
+			'no account' => [[], false, null, true],
+			'somebody else has an account' => [['other-uid'], false, 'other-uid', true],
+			'hashed user ID' => [['hashed-uid'], false, null, false],
+			'prepared by the sync, never signed in' => [[], false, 'hashed-uid', false],
+			'legacy account with the raw sub' => [['the-sub'], false, null, false],
+			'known by provider and sub' => [[], true, null, false],
+		];
 	}
 
 	public function testGetOrCreateReturnsExistingUserByProviderAndSubWithoutComputingAUid(): void {

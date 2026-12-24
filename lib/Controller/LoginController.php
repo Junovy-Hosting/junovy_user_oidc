@@ -764,6 +764,10 @@ class LoginController extends BaseOidcController {
 			// use potential user from other backend, create it in our backend if it does not exist
 			$provisioningResult = $this->provisioningService->provisionUser($userId, $providerId, $idTokenPayload, $existingUser);
 			$user = $provisioningResult['user'];
+			if ($provisioningResult['noAccount'] ?? false) {
+				$this->logLoginFailure('no_account', $providerId, $userId);
+				return $this->friendlyError(ErrorPageService::KIND_NO_ACCOUNT, 'no account, and only the sync creates them', Http::STATUS_FORBIDDEN, [], false, $sessionKeySuffix, $providerId);
+			}
 			if ($existingUser === null && $user !== null) {
 				// we know we just created a user
 				$this->eventDispatcher->dispatchTyped(new UserCreatedEvent($user, ''));

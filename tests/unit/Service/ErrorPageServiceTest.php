@@ -98,6 +98,15 @@ class ErrorPageServiceTest extends TestCase {
 		$this->assertSame('https://junovy.com/support', $params['supportUrl']);
 	}
 
+	public function testNoAccountPageDoesNotThrottleOrLoop(): void {
+		$response = $this->service->build(ErrorPageService::KIND_NO_ACCOUNT, 'no account', Http::STATUS_FORBIDDEN, [], false, 3);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertFalse($response->isThrottled());
+		$this->assertSame('You don\'t have an account here yet', $response->getParams()['title']);
+		$this->assertFalse($response->getParams()['autoContinue']);
+	}
+
 	public function testNotSharedPageSendsSignedInUsersToFiles(): void {
 		$this->userSession->method('isLoggedIn')->willReturn(true);
 
