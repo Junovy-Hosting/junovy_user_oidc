@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased (Junovy fork)
 
+### Added
+
+- `account_check_provider` in config.php (off by default): a background job ends the sessions of people whose
+  Keycloak account was disabled, deleted or signed out, also when Keycloak sends no logout (JUN-3434).
+
 ### Fixed
 
 - A back-channel logout from the identity provider now also ends a session that the "stay signed in" cookie

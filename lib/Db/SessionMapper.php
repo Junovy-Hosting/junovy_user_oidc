@@ -71,6 +71,23 @@ class SessionMapper extends QBMapper {
 	}
 
 	/**
+	 * @param int $providerId
+	 * @return Session[]
+	 * @throws Exception
+	 */
+	public function findSessionsByProvider(int $providerId): array {
+		$qb = $this->db->getQueryBuilder();
+
+		$qb->select('*')
+			->from($this->getTableName())
+			->where(
+				$qb->expr()->eq('provider_id', $qb->createNamedParameter($providerId, IQueryBuilder::PARAM_INT))
+			);
+
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Find session by sid and optionally sub and iss
 	 *
 	 * @param string $sid

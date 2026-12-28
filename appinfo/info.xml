@@ -33,6 +33,7 @@
 
 	<background-jobs>
 		<job>OCA\UserOIDC\Cron\CleanupSessions</job>
+		<job>OCA\UserOIDC\Cron\CheckAccounts</job>
 	</background-jobs>
 	<commands>
 		<command>OCA\UserOIDC\Command\UpsertProvider</command>
