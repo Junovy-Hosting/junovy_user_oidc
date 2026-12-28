@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\UserOIDC\Service;
 
+use GuzzleHttp\Exception\ClientException;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
@@ -77,7 +78,7 @@ class KeycloakAdminService {
 					'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
 					'query' => $query,
 				]);
-				return json_decode($response->getBody(), true);
+				return json_decode($response->getBody(), true) ?? [];
 			} catch (\Exception $e) {
 				if ($attempt === 0 && str_contains($e->getMessage(), '401')) {
 					$this->accessToken = null;
@@ -136,6 +137,41 @@ class KeycloakAdminService {
 	 */
 	public function getGroupMembers(string $groupId): array {
 		return $this->adminGetPaginated('/groups/' . urlencode($groupId) . '/members');
+	}
+
+	/**
+	 * Get an account by its ID, which is the "sub" claim of its tokens.
+	 *
+	 * @return array|null null if Keycloak says that the account doesn't exist
+	 * @throws \RuntimeException if Keycloak doesn't answer the question
+	 */
+	public function getUser(string $id): ?array {
+		try {
+			$user = $this->adminGet('/users/' . rawurlencode($id));
+		} catch (\RuntimeException $e) {
+			if ($this->isUnknownAccount($e->getPrevious())) {
+				return null;
+			}
+			throw $e;
+		}
+		if (($user['id'] ?? null) !== $id) {
+			throw new \RuntimeException('Unexpected answer from Keycloak for an account');
+		}
+		return $user;
+	}
+
+	/**
+	 * A wrong realm or a proxy can answer 404 as well, that says nothing about the account
+	 */
+	private function isUnknownAccount(?\Throwable $error): bool {
+		try {
+			throw $error ?? new \RuntimeException();
+		} catch (ClientException $e) {
+			$response = $e->getResponse();
+			return $response->getStatusCode() === 404 && str_contains((string)$response->getBody(), 'User not found');
+		} catch (\Throwable $e) {
+			return false;
+		}
 	}
 
 	/**

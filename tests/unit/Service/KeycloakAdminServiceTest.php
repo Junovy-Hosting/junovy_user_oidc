@@ -9,10 +9,15 @@ declare(strict_types=1);
 
 namespace OCA\UserOIDC\Tests\Unit\Service;
 
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use OCA\UserOIDC\Service\KeycloakAdminService;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -141,5 +146,50 @@ class KeycloakAdminServiceTest extends TestCase {
 		$token = $this->service->getAccessToken();
 
 		$this->assertEquals('test-token-123', $token);
+	}
+
+	private function keycloakAnswersUserRequestWith(int $status, string $body): void {
+		$tokenResponse = $this->createMock(IResponse::class);
+		$tokenResponse->method('getBody')->willReturn(json_encode(['access_token' => 'test-token']));
+		$this->httpClient->method('post')->willReturn($tokenResponse);
+		if ($status === 200) {
+			$response = $this->createMock(IResponse::class);
+			$response->method('getBody')->willReturn($body);
+			$this->httpClient->method('get')->willReturn($response);
+			return;
+		}
+		$this->httpClient->method('get')->willThrowException(new ClientException(
+			'error ' . $status,
+			new Request('GET', 'http://keycloak.local'),
+			new Response($status, [], $body),
+		));
+	}
+
+	public function testGetUser(): void {
+		$this->keycloakAnswersUserRequestWith(200, '{"id":"ann","enabled":false}');
+		$this->assertSame(['id' => 'ann', 'enabled' => false], $this->service->getUser('ann'));
+	}
+
+	#[Group('requires-nextcloud')]
+	public function testGetUserDeleted(): void {
+		$this->keycloakAnswersUserRequestWith(404, '{"error":"User not found"}');
+		$this->assertNull($this->service->getUser('ann'));
+	}
+
+	#[Group('requires-nextcloud')]
+	#[DataProvider('dataUnclearAnswers')]
+	public function testGetUserThrowsOnUnclearAnswers(int $status, string $body): void {
+		$this->keycloakAnswersUserRequestWith($status, $body);
+		$this->expectException(\RuntimeException::class);
+		$this->service->getUser('ann');
+	}
+
+	public static function dataUnclearAnswers(): array {
+		return [
+			'wrong realm' => [404, '{"error":"Realm not found."}'],
+			'no permission' => [403, '{"error":"HTTP 403 Forbidden"}'],
+			'not JSON' => [200, '<html></html>'],
+			'somebody else' => [200, '{"id":"bob","enabled":false}'],
+		];
 	}
 }

@@ -32,6 +32,7 @@ use OCA\UserOIDC\Service\LdapService;
 use OCA\UserOIDC\Service\OIDCService;
 use OCA\UserOIDC\Service\ProviderService;
 use OCA\UserOIDC\Service\ProvisioningService;
+use OCA\UserOIDC\Service\SessionRevocationService;
 use OCA\UserOIDC\Service\SettingsService;
 use OCA\UserOIDC\Service\TokenService;
 use OCA\UserOIDC\User\Backend;
@@ -123,6 +124,7 @@ class LoginController extends BaseOidcController {
 		private JwkService $jwkService,
 		private JweService $jweService,
 		private AuditLogger $auditLogger,
+		private SessionRevocationService $sessionRevocationService,
 	) {
 		parent::__construct($request, $config, $l10n);
 	}
@@ -1169,34 +1171,11 @@ class LoginController extends BaseOidcController {
 		}
 
 		foreach ($oidcSessionsToKill as $oidcSession) {
-			// we know the IdP session is closed
-			// we need this to prevent requesting the end_session_endpoint when we catch the TokenInvalidatedEvent
-			$oidcSession->setIdpSessionClosed(1);
-			$this->sessionMapper->update($oidcSession);
-
-			$authTokenId = $oidcSession->getAuthtokenId();
-			try {
-				$authToken = $this->authTokenProvider->getTokenById($authTokenId);
-				// we could also get the auth token by nc session ID
-				// $authToken = $this->authTokenProvider->getToken($oidcSession->getNcSessionId());
-				$userId = $authToken->getUID();
-				$this->authTokenProvider->invalidateTokenById($userId, $authToken->getId());
-				$this->auditLogger->log(
-					Operation::SESSION_REVOKED,
-					'Session of user %s was revoked by a back-channel logout from OpenID Connect provider "%s"',
-					[
-						'userId' => $userId,
-						'identifier' => $provider->getIdentifier(),
-						'providerId' => $provider->getId(),
-						'authTokenId' => $authToken->getId(),
-					],
-				);
-			} catch (InvalidTokenException $e) {
-				$this->logger->warning('[BackchannelLogout] Nextcloud session not found', ['authtoken_id' => $authTokenId]);
-			}
-
-			// cleanup
-			$this->sessionMapper->delete($oidcSession);
+			$this->sessionRevocationService->revoke(
+				$oidcSession,
+				'Session of user %s was revoked by a back-channel logout from OpenID Connect provider "%s"',
+				['identifier' => $provider->getIdentifier(), 'providerId' => $provider->getId()],
+			);
 		}
 
 		// Tell the Idp not to cache the response
