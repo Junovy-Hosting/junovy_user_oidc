@@ -19,6 +19,7 @@ use OCA\UserOIDC\AppInfo\Application;
 use OCA\UserOIDC\AuditLog\AuditLogger;
 use OCA\UserOIDC\AuditLog\Operation;
 use OCA\UserOIDC\Db\ProviderMapper;
+use OCA\UserOIDC\Db\Session;
 use OCA\UserOIDC\Db\SessionMapper;
 use OCA\UserOIDC\Event\TokenObtainedEvent;
 use OCA\UserOIDC\Event\UserObtainedTokenEvent;
@@ -890,6 +891,7 @@ class LoginController extends BaseOidcController {
 	public function singleLogoutService() {
 		// TODO throttle in all failing cases
 		$oidcSystemConfig = $this->config->getSystemValue('junovy_user_oidc', []);
+		$rememberedSession = $this->getRememberedOidcSession();
 		$targetUrl = $this->urlGenerator->getAbsoluteURL('/');
 		if (!isset($oidcSystemConfig['single_logout']) || $oidcSystemConfig['single_logout']) {
 			$isFromGS = ($this->config->getSystemValueBool('gs.enabled', false)
@@ -914,7 +916,7 @@ class LoginController extends BaseOidcController {
 					$this->logger->error('Failed to decode GSS JWT in single logout', ['exception' => $e]);
 				}
 			} else {
-				$providerId = $this->session->get(self::PROVIDERID);
+				$providerId = $this->session->get(self::PROVIDERID) ?? $rememberedSession?->getProviderId();
 				// if the provider is not found and we are in SSO mode, just use the one and only provider
 				if ($providerId === null && !$this->settingsService->getAllowMultipleUserBackEnds()) {
 					$providers = $this->providerMapper->getProviders();
@@ -945,7 +947,7 @@ class LoginController extends BaseOidcController {
 						ProviderService::SETTING_SEND_ID_TOKEN_HINT,
 						'0'
 					) === '1';
-					$idToken = $this->session->get(self::ID_TOKEN);
+					$idToken = $this->session->get(self::ID_TOKEN) ?? $this->getStoredIdToken($rememberedSession);
 					if ($shouldSendIdToken && $idToken) {
 						$endSessionEndpoint .= '&id_token_hint=' . $idToken;
 					}
@@ -962,6 +964,34 @@ class LoginController extends BaseOidcController {
 		// make sure we clear the session to avoid messing with Backend::isSessionActive
 		$this->session->clear();
 		return new RedirectResponse($targetUrl);
+	}
+
+	/**
+	 * The session data is gone after the remember-me cookie signed the user in again, so we need the stored OIDC session
+	 */
+	private function getRememberedOidcSession(): ?Session {
+		$user = $this->userSession->getUser();
+		if ($user === null || $this->session->get(self::PROVIDERID) !== null) {
+			return null;
+		}
+		try {
+			return $this->sessionMapper->findSessionByNcSessionIdAndUid($this->session->getId(), $user->getUID());
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			return null;
+		}
+	}
+
+	private function getStoredIdToken(?Session $oidcSession): ?string {
+		$encryptedIdToken = $oidcSession?->getIdToken();
+		if ($encryptedIdToken === null) {
+			return null;
+		}
+		try {
+			return $this->crypto->decrypt($encryptedIdToken);
+		} catch (\Exception $e) {
+			$this->logger->warning('Could not decrypt the stored id token at logout', ['exception' => $e]);
+			return null;
+		}
 	}
 
 	/**
