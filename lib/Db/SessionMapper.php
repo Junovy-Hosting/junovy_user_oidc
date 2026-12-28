@@ -71,6 +71,23 @@ class SessionMapper extends QBMapper {
 	}
 
 	/**
+	 * @param int $providerId
+	 * @return Session[]
+	 * @throws Exception
+	 */
+	public function findSessionsByProvider(int $providerId): array {
+		$qb = $this->db->getQueryBuilder();
+
+		$qb->select('*')
+			->from($this->getTableName())
+			->where(
+				$qb->expr()->eq('provider_id', $qb->createNamedParameter($providerId, IQueryBuilder::PARAM_INT))
+			);
+
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Find session by sid and optionally sub and iss
 	 *
 	 * @param string $sid
@@ -124,6 +141,47 @@ class SessionMapper extends QBMapper {
 			);
 
 		return $this->findEntity($qb);
+	}
+
+	/**
+	 * @param string $ncSessionId
+	 * @param string $userId
+	 * @return Session
+	 * @throws DoesNotExistException
+	 * @throws Exception
+	 * @throws MultipleObjectsReturnedException
+	 */
+	public function findSessionByNcSessionIdAndUid(string $ncSessionId, string $userId): Session {
+		$qb = $this->db->getQueryBuilder();
+
+		$qb->select('*')
+			->from($this->getTableName())
+			->where(
+				$qb->expr()->eq('nc_session_id', $qb->createNamedParameter($ncSessionId, IQueryBuilder::PARAM_STR))
+			)
+			->andWhere(
+				$qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR))
+			);
+
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Point an Oidc session at the Nextcloud session that replaced its old one
+	 *
+	 * This also restarts its lifetime, because CleanupSessions deletes sessions by creation time
+	 *
+	 * @param Session $session
+	 * @param int $authtokenId
+	 * @param string $ncSessionId
+	 * @return Session
+	 * @throws Exception
+	 */
+	public function moveToNcSession(Session $session, int $authtokenId, string $ncSessionId): Session {
+		$session->setAuthtokenId($authtokenId);
+		$session->setNcSessionId($ncSessionId);
+		$session->setCreatedAt((new DateTime())->getTimestamp());
+		return $this->update($session);
 	}
 
 	/**

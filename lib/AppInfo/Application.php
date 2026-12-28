@@ -19,6 +19,7 @@ use OCA\UserOIDC\Event\InternalTokenRequestedEvent;
 use OCA\UserOIDC\Listener\ExchangedTokenRequestedListener;
 use OCA\UserOIDC\Listener\ExternalTokenRequestedListener;
 use OCA\UserOIDC\Listener\InternalTokenRequestedListener;
+use OCA\UserOIDC\Listener\RememberedLoginListener;
 use OCA\UserOIDC\Listener\TimezoneHandlingListener;
 use OCA\UserOIDC\Listener\TokenInvalidatedListener;
 use OCA\UserOIDC\Service\ID4MeService;
@@ -38,6 +39,7 @@ use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\User\Events\UserLoggedInWithCookieEvent;
 use Throwable;
 
 class Application extends App implements IBootstrap {
@@ -70,6 +72,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(ExchangedTokenRequestedEvent::class, ExchangedTokenRequestedListener::class);
 		$context->registerEventListener(ExternalTokenRequestedEvent::class, ExternalTokenRequestedListener::class);
 		$context->registerEventListener(InternalTokenRequestedEvent::class, InternalTokenRequestedListener::class);
+		$context->registerEventListener(UserLoggedInWithCookieEvent::class, RememberedLoginListener::class);
 
 		if (class_exists(\OCP\Authentication\Events\TokenInvalidatedEvent::class)) {
 			$context->registerEventListener(\OCP\Authentication\Events\TokenInvalidatedEvent::class, TokenInvalidatedListener::class);

@@ -143,6 +143,27 @@ link when a support URL is configured. The line is hidden when it is not set.
 Every such page also shows a short reference (`For support: ref a1b2c3 · <date>`); the same reference is
 logged at warning level together with the technical reason, so support can find the cause from the ref.
 
+## `junovy_user_oidc.account_check_provider`
+
+A back-channel logout only reaches Nextcloud while the Keycloak session exists, and disabling an account in
+Keycloak sends nothing at all. With this setting, a background job asks Keycloak on every cron run about each
+person who has an open session, and ends the session if the account was disabled, deleted, or signed out by an
+administrator since the person signed in. Off by default. The value is the identifier of the provider:
+
+```php
+'junovy_user_oidc' => [
+  'account_check_provider' => 'keycloak'
+]
+```
+
+It uses the Keycloak service account from the environment variables `KEYCLOAK_PROVISIONING_BASE_URL`
+(like `http://keycloak:8080/realms/dds`), `KEYCLOAK_PROVISIONING_CLIENT_ID` and
+`KEYCLOAK_PROVISIONING_CLIENT_SECRET`, which must be set where cron runs. The `view-users` role of
+`realm-management` is enough. If Keycloak doesn't answer, nobody is signed out.
+
+It ends browser sessions only. App passwords, which the desktop and mobile apps use, keep working until the
+Nextcloud account is disabled.
+
 ## `junovy_user_oidc.validate_jwk_strength`
 
 By default, junovy_user_oidc validates the strength of the JWK keys received from the discovery endpoint.

@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `accounts_only_from_sync` in config.php (off by default): signing in no longer creates accounts, only the
   provisioning API does. People without an account get a page that says so.
+- `account_check_provider` in config.php (off by default): a background job ends the sessions of people whose
+  Keycloak account was disabled, deleted or signed out, also when Keycloak sends no logout (JUN-3434).
+
+### Fixed
+
+- A back-channel logout from the identity provider now also ends a session that the "stay signed in" cookie
+  renewed. Logging out of such a session no longer stops at the provider's confirmation page (JUN-3434).
 
 ## 1.6.0 – 2026-09-03 (Junovy fork)
 
