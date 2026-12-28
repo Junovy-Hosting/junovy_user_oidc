@@ -26,6 +26,7 @@ use Psr\Log\LoggerInterface;
  *  - KIND_EXPIRED: the login flow can simply be started again (state/nonce/token expired or mismatched,
  *    the user cancelled at the IdP, ...). The page auto-continues to a fresh login after a short countdown.
  *  - KIND_NOT_SHARED: the account authenticated but is not allowed in (login restricted to groups).
+ *  - KIND_NO_ACCOUNT: the account authenticated but has no Nextcloud account, and signing in may not create one.
  *  - KIND_TROUBLE: something is wrong on our side (provider misconfiguration, provisioning failure, ...).
  *
  * Technical detail never reaches the headline or body; a short reference is rendered in the footer
@@ -35,6 +36,7 @@ class ErrorPageService {
 
 	public const KIND_EXPIRED = 'expired';
 	public const KIND_NOT_SHARED = 'not_shared';
+	public const KIND_NO_ACCOUNT = 'no_account';
 	public const KIND_TROUBLE = 'trouble';
 
 	public const TEMPLATE = 'friendly-error';
@@ -114,6 +116,14 @@ class ErrorPageService {
 					'body' => $this->l->t('Ask whoever sent you the link to share it with you, then try again.'),
 					'primary' => ['label' => $this->l->t('Go to my files'), 'href' => $this->getFilesUrl()],
 					'secondary' => ['label' => $this->l->t('Try again'), 'href' => $continueUrl],
+					'autoContinue' => false,
+				];
+			case self::KIND_NO_ACCOUNT:
+				return [
+					'title' => $this->l->t('You don\'t have an account here yet'),
+					'body' => $this->l->t('Your organisation\'s plan may not include this service. If you were only just added, try again in 15 minutes.'),
+					'primary' => ['label' => $this->l->t('Try again'), 'href' => $continueUrl],
+					'secondary' => null,
 					'autoContinue' => false,
 				];
 			case self::KIND_TROUBLE:

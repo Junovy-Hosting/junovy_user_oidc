@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `accounts_only_from_sync` in config.php (off by default): signing in no longer creates accounts, only the
+  provisioning API does. People without an account get a page that says so.
 - `account_check_provider` in config.php (off by default): a background job ends the sessions of people whose
   Keycloak account was disabled, deleted or signed out, also when Keycloak sends no logout (JUN-3434).
 

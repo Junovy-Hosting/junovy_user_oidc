@@ -15,6 +15,7 @@ use OCP\Cache\CappedMemoryCache;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 
 /**
  * @extends QBMapper<User>
@@ -171,14 +172,54 @@ class UserMapper extends QBMapper {
 	}
 
 	/**
+	 * Junovy: whether a sign-in must be refused because this identity has no account
+	 * and signing in may not create one ('accounts_only_from_sync' in config.php).
+	 *
+	 * Accounts are found the same way getOrCreate() finds them, so people whose user ID
+	 * is a hash or a legacy raw sub are let in. An account that the sync prepared is in
+	 * Nextcloud's own user backend until its first sign-in, so ask the user manager too.
+	 *
+	 * @param non-empty-string $sub
+	 */
+	public function isRefusedWithoutAccount(IUserManager $userManager, int $providerId, string $sub, bool $id4me = false): bool {
+		$oidcSystemConfig = $this->config->getSystemValue('junovy_user_oidc', []);
+		if (!in_array($oidcSystemConfig['accounts_only_from_sync'] ?? false, [true, 'true', 1, '1'], true)) {
+			return false;
+		}
+		return $this->findExisting($providerId, $sub, $id4me, $userId) === null && !$userManager->userExists($userId);
+	}
+
+	/**
 	 * @param non-empty-string $sub
 	 * @param-out bool $created whether a new user was inserted
 	 */
 	public function getOrCreate(int $providerId, string $sub, bool $id4me = false, ?bool &$created = null): User {
 		$created = false;
-		// the sub is the stable identifier we want to keep around, so guard it
-		// against the column length the same way the userId is further below
-		$storedSub = strlen($sub) > 256 ? hash('sha256', $sub) : $sub;
+		$existing = $this->findExisting($providerId, $sub, $id4me, $userId);
+		if ($existing !== null) {
+			return $existing;
+		}
+
+		$user = new User();
+		$user->setUserId($userId);
+		$user->setDisplayName('');
+		$user->setProviderId($providerId);
+		$user->setSub($this->storedSub($sub));
+		$user = $this->insert($user);
+		$this->userCache->set($userId, $user);
+		$created = true;
+		return $user;
+	}
+
+	/**
+	 * Find the account of an identity, without creating one.
+	 *
+	 * @param non-empty-string $sub
+	 * @param-out string $userId the user ID a new account would get, empty when the account was found by its sub
+	 */
+	private function findExisting(int $providerId, string $sub, bool $id4me, ?string &$userId = null): ?User {
+		$userId = '';
+		$storedSub = $this->storedSub($sub);
 
 		try {
 			// look this identity up by its immutable (provider, sub) pair
@@ -192,22 +233,12 @@ class UserMapper extends QBMapper {
 		}
 
 		$userId = $this->idService->getId($providerId, $sub, $id4me);
-
 		if (strlen($userId) > 64) {
 			$userId = hash('sha256', $userId);
 		}
 
 		try {
-			$user = $this->getUser($userId);
-			if ($user->getProviderId() === null || $user->getSub() === null) {
-				// backfill accounts that were provisioned before these columns
-				// existed, so their next login takes the fast path above
-				$user->setProviderId($providerId);
-				$user->setSub($storedSub);
-				$user = $this->update($user);
-				$this->userCache->set($userId, $user);
-			}
-			return $user;
+			return $this->backfillIdentity($this->getUser($userId), $providerId, $storedSub);
 		} catch (IMapperException $e) {
 			// just ignore and continue
 		}
@@ -218,28 +249,38 @@ class UserMapper extends QBMapper {
 		// the (provider, sub) fast path above. Same fallback as ReconciliationService.
 		if ($userId !== $sub && strlen($sub) <= 64) {
 			try {
-				$user = $this->getUser($sub);
-				if ($user->getProviderId() === null || $user->getSub() === null) {
-					$user->setProviderId($providerId);
-					$user->setSub($storedSub);
-					$user = $this->update($user);
-					$this->userCache->set($sub, $user);
-				}
-				return $user;
+				return $this->backfillIdentity($this->getUser($sub), $providerId, $storedSub);
 			} catch (IMapperException $e) {
-				// no legacy account either, create a new one below
+				// no legacy account either
 			}
 		}
 
-		$user = new User();
-		$user->setUserId($userId);
-		$user->setDisplayName('');
-		$user->setProviderId($providerId);
-		$user->setSub($storedSub);
-		$user = $this->insert($user);
-		$this->userCache->set($userId, $user);
-		$created = true;
+		return null;
+	}
+
+	/**
+	 * Backfill accounts that were provisioned before provider_id and sub existed, so
+	 * their next login takes the fast path in findExisting().
+	 */
+	private function backfillIdentity(User $user, int $providerId, string $storedSub): User {
+		if ($user->getProviderId() === null || $user->getSub() === null) {
+			$user->setProviderId($providerId);
+			$user->setSub($storedSub);
+			$user = $this->update($user);
+			$this->userCache->set($user->getUserId(), $user);
+		}
 		return $user;
+	}
+
+	/**
+	 * The sub is the stable identifier we want to keep around, so guard it
+	 * against the column length the same way the userId is in findExisting().
+	 *
+	 * @param non-empty-string $sub
+	 * @return non-empty-string
+	 */
+	private function storedSub(string $sub): string {
+		return strlen($sub) > 256 ? hash('sha256', $sub) : $sub;
 	}
 
 	/**

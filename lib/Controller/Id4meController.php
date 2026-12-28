@@ -305,6 +305,11 @@ class Id4meController extends BaseOidcController {
 			return $this->build403TemplateResponse($message, Http::STATUS_FORBIDDEN, ['invalid_nonce' => $plainPayload['nonce']]);
 		}
 
+		if ($this->userMapper->isRefusedWithoutAccount($this->userManager, $id4Me->getId(), $plainPayload['sub'], true)) {
+			$message = $this->l10n->t('You don\'t have an account here yet');
+			return $this->build403TemplateResponse($message, Http::STATUS_FORBIDDEN, ['reason' => 'no account']);
+		}
+
 		// Insert or update user
 		$backendUser = $this->userMapper->getOrCreate($id4Me->getId(), $plainPayload['sub'], true, $created);
 		$user = $this->userManager->get($backendUser->getUserId());

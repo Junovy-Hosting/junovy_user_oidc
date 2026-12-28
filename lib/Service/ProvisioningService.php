@@ -170,7 +170,7 @@ class ProvisioningService {
 	 * @param int $providerId
 	 * @param object $idTokenPayload
 	 * @param IUser|null $existingLocalUser
-	 * @return array{user: ?IUser, userData: array}
+	 * @return array{user: ?IUser, userData: array, noAccount?: bool} noAccount: refused, only the sync may create accounts
 	 * @throws Exception
 	 * @throws PropertyDoesNotExistException
 	 * @throws PreConditionNotMetException
@@ -266,6 +266,14 @@ class ProvisioningService {
 				return [
 					'user' => null,
 					'userData' => $oidcGssUserData,
+				];
+			}
+
+			if ($this->userMapper->isRefusedWithoutAccount($this->userManager, $providerId, $event->getValue() ?? '')) {
+				return [
+					'user' => null,
+					'userData' => $oidcGssUserData,
+					'noAccount' => true,
 				];
 			}
 

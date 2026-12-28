@@ -156,6 +156,19 @@ class ProvisioningServiceTest extends TestCase {
 		);
 	}
 
+	public function testSomeoneWithoutAnAccountIsRefusedWhenOnlyTheSyncCreatesThem(): void {
+		$this->providerService->method('getSetting')->willReturnArgument(2);
+		$this->config->method('getSystemValue')->willReturnArgument(1);
+		$this->userMapper->expects(self::once())->method('isRefusedWithoutAccount')
+			->with($this->userManager, 312, 'the-sub')->willReturn(true);
+		$this->userMapper->expects(self::never())->method('getOrCreate');
+
+		$result = $this->provisioningService->provisionUser('the-sub', 312, (object)['name' => 'Iris']);
+
+		$this->assertNull($result['user']);
+		$this->assertTrue($result['noAccount']);
+	}
+
 	/**
 	 * @group requires-nextcloud
 	 */
